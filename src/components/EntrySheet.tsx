@@ -1,12 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db, type Entry } from '../db';
 import { useClientsProjects } from '../hooks';
-import { formatHM, fromLocal, localDate, localTime, today } from '../lib/time';
+import { formatHM, fromLocal, localDate, localTime, parseDuration, today } from '../lib/time';
 import { Button, Field, Sheet, useToast } from './ui';
 import { ProjectSelect } from './ProjectSelect';
 
-/** Add a past entry (entry = null) or edit an existing one. */
-export function EntrySheet({ open, entry, onClose }: { open: boolean; entry: Entry | null; onClose: () => void }) {
+/** Rounds an epoch ms down to the last 5 minutes */
+const round5 = (ms: number) => ms - (ms % (5 * 60_000));
+
+/**
+ * Add a past entry (entry = null) or edit an existing one.
+ * `defaults` pre-fills a new entry, e.g. with the timer's project and note.
+ */
+export function EntrySheet({ open, entry, onClose, defaults }: {
+  open: boolean;
+  entry: Entry | null;
+  onClose: () => void;
+  defaults?: { projectId: number | null; note: string };
+}) {
   const { clients, projects } = useClientsProjects();
   const toast = useToast();
   const [projectId, setProjectId] = useState<number | null>(null);
@@ -15,6 +26,7 @@ export function EntrySheet({ open, entry, onClose }: { open: boolean; entry: Ent
   const [end, setEnd] = useState('10:00');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [dur, setDur] = useState('1:00');
   const invoice = useInvoiceNumber(entry?.invoiceId ?? null);
 
   useEffect(() => {
@@ -27,12 +39,14 @@ export function EntrySheet({ open, entry, onClose }: { open: boolean; entry: Ent
       setEnd(localTime(entry.end));
       setNote(entry.note);
     } else {
-      const last = Number(localStorage.getItem('hourly.lastProject')) || null;
+      const last = defaults?.projectId ?? (Number(localStorage.getItem('hourly.lastProject')) || null);
       setProjectId(last && projects.some(p => p.id === last) ? last : null);
-      setDate(today());
-      setStart('09:00');
-      setEnd('10:00');
-      setNote('');
+      // Default to the hour that just ended, like a timer stopped now.
+      const endAt = round5(Date.now()), startAt = endAt - 3600_000;
+      setDate(localDate(startAt));
+      setStart(localTime(startAt));
+      setEnd(localTime(endAt));
+      setNote(defaults?.note ?? '');
     }
   }, [open, entry]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -41,9 +55,20 @@ export function EntrySheet({ open, entry, onClose }: { open: boolean; entry: Ent
   if (e <= s) e += 24 * 3600 * 1000; // ends after midnight
   const minutes = Math.round((e - s) / 60000);
 
+  // Keep the duration box in step with start/end (unless the person is typing in it).
+  const typing = useRef(false);
+  useEffect(() => { if (!typing.current) setDur(formatHM(minutes)); }, [minutes]);
+  function changeDuration(v: string) {
+    setDur(v);
+    setError('');
+    const m = parseDuration(v);
+    if (m > 0 && m < 24 * 60) setEnd(localTime(s + m * 60_000));
+  }
+
   async function save() {
     if (projectId == null) return setError('Choose a project.');
     if (!date || !start || !end) return setError('Fill in the date, start and end.');
+    if (parseDuration(dur) !== minutes) return setError('Enter a duration like 1:30, 1.5 or 90m, under 24 hours.');
     const rec: Entry = { ...(entry ?? { invoiceId: null }), projectId, start: s, end: e, note: note.trim() };
     if (entry?.id) await db.entries.put({ ...rec, id: entry.id });
     else await db.entries.add(rec);
@@ -72,9 +97,16 @@ export function EntrySheet({ open, entry, onClose }: { open: boolean; entry: Ent
           <Field label="Start"><input type="time" className="input" value={start} onChange={x => setStart(x.target.value)} /></Field>
           <Field label="End"><input type="time" className="input" value={end} onChange={x => setEnd(x.target.value)} /></Field>
         </div>
-        <p className="num text-lg font-bold">
-          {formatHM(minutes)} hours{localDate(e) !== date && <span className="ml-2 text-sm font-normal text-neutral-500">ends the next day</span>}
-        </p>
+        <Field label="Duration" hint={<>Type 1:30, 1.5 or 90m and the end time follows.{localDate(e) !== date && ' Ends the next day.'}</>}>
+          <input
+            className="input num"
+            inputMode="decimal"
+            value={dur}
+            onFocus={() => { typing.current = true; }}
+            onBlur={() => { typing.current = false; if (parseDuration(dur) === minutes) setDur(formatHM(minutes)); }}
+            onChange={x => changeDuration(x.target.value)}
+          />
+        </Field>
         <Field label="Note"><input className="input" value={note} onChange={x => setNote(x.target.value)} placeholder="What did you work on?" /></Field>
         {entry?.invoiceId != null && <p className="text-sm text-neutral-500">Already billed on {invoice ?? 'an invoice'}. Changes here won’t change that invoice.</p>}
         {error && <p className="font-semibold text-accent-ink dark:text-red-400" role="alert">{error}</p>}

@@ -70,3 +70,16 @@ export function prettyDate(date: string): string {
 export function dayHeading(date: string): string {
   return new Date(fromLocal(date)).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 }
+
+/** "1:30", "1.5", "90m" -> minutes; NaN if unreadable */
+export function parseDuration(v: string): number {
+  const t = v.trim().toLowerCase();
+  if (!t) return NaN;
+  if (t.includes(':')) {
+    const [h, m] = t.split(':');
+    if (!/^\d*$/.test(h) || !/^\d*$/.test(m)) return NaN;
+    return (Number(h) || 0) * 60 + (Number(m) || 0);
+  }
+  if (t.endsWith('m')) return Math.round(Number(t.slice(0, -1)));
+  return Math.round(Number(t.replace(/h$/, '').replace(',', '.')) * 60);
+}

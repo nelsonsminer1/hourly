@@ -21,6 +21,7 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
   const [projectId, setProjectId] = useState<number | null>(() => Number(localStorage.getItem('hourly.lastProject')) || null);
   const [note, setNote] = useState('');
   const [editing, setEditing] = useState<Entry | null>(null);
+  const [adding, setAdding] = useState(false);
 
   // Load the running timer's project and note into the form when it starts (or on another launch).
   useEffect(() => {
@@ -107,6 +108,7 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
           >
             {running ? 'Stop' : 'Start'}
           </Button>
+          <Button onClick={() => setAdding(true)}>Add time manually</Button>
         </div>
       </section>
 
@@ -129,6 +131,7 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
         }) : <Empty>Nothing logged yet. Tap Start, then Stop when you’re done.</Empty>}
       </div>
       <EntrySheet open={!!editing} entry={editing} onClose={() => setEditing(null)} />
+      <EntrySheet open={adding} entry={null} defaults={{ projectId, note }} onClose={() => setAdding(false)} />
     </div>
   );
 }

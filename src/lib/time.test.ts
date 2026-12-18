@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, elapsedMs, entryMinutes, formatClock, formatHM, fromLocal, localDate, startOfMonth, startOfWeek } from './time';
+import { addDays, elapsedMs, entryMinutes, formatClock, formatHM, fromLocal, localDate, parseDuration, startOfMonth, startOfWeek } from './time';
 
 const at = (y: number, mo: number, d: number, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).getTime();
 
@@ -48,5 +48,21 @@ describe('dates', () => {
     expect(localDate(startOfWeek(at(2026, 12, 20, 15)))).toBe('2026-12-14'); // Sunday -> previous Monday
     expect(localDate(startOfWeek(at(2026, 12, 14, 0)))).toBe('2026-12-14'); // Monday itself
     expect(localDate(startOfMonth(at(2026, 12, 18)))).toBe('2026-12-01');
+  });
+});
+
+describe('manual entry duration', () => {
+  it('reads h:mm, decimal hours and minutes', () => {
+    expect(parseDuration('1:30')).toBe(90);
+    expect(parseDuration('0:05')).toBe(5);
+    expect(parseDuration('1.5')).toBe(90);
+    expect(parseDuration('1,25')).toBe(75);
+    expect(parseDuration('2h')).toBe(120);
+    expect(parseDuration('45m')).toBe(45);
+  });
+  it('rejects junk', () => {
+    expect(parseDuration('')).toBeNaN();
+    expect(parseDuration('abc')).toBeNaN();
+    expect(parseDuration('1:x')).toBeNaN();
   });
 });
