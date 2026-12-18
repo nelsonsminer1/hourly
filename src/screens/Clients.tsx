@@ -33,7 +33,7 @@ export function Clients() {
                   <span className="num text-sm text-neutral-500">{p.rate != null ? rate(p.rate) : 'Client rate'}</span>
                 </button>
               ))}
-              <button type="button" onClick={() => setProject({ p: null, clientId: c.id! })} className="min-h-12 w-full text-left font-bold text-accent-ink dark:text-red-400">+ Add project</button>
+              <button type="button" onClick={() => setProject({ p: null, clientId: c.id! })} className="min-h-12 w-full text-left font-bold text-accent-ink dark:text-accent-light">+ Add project</button>
             </div>
           </section>
         );
@@ -86,7 +86,7 @@ function ClientSheet({ client, onClose, onCreated }: { client: Client | 'new' | 
         <Field label="Hourly rate"><input className="input" inputMode="decimal" value={f.rate} onChange={set('rate')} placeholder="85" /></Field>
         <Field label="Email"><input className="input" type="email" value={f.email} onChange={set('email')} autoComplete="off" /></Field>
         <Field label="Address"><textarea className="input" value={f.address} onChange={set('address')} /></Field>
-        {err && <p role="alert" className="font-semibold text-accent-ink dark:text-red-400">{err}</p>}
+        {err && <p role="alert" className="font-semibold text-danger dark:text-red-400">{err}</p>}
         <div className="grid grid-cols-2 gap-3">
           {client !== 'new' ? <Button variant="danger" onClick={remove}>Delete</Button> : <Button onClick={onClose}>Cancel</Button>}
           <Button variant="primary" onClick={save}>Save</Button>
@@ -162,11 +162,11 @@ function ProjectSheet({ state, clients, onClose }: { state: { p: Project | null;
         </Field>
         {state?.p && (
           <label className="flex min-h-12 items-center gap-3 font-semibold">
-            <input type="checkbox" className="size-6 accent-[#e4002b]" checked={archived} onChange={e => setArchived(e.target.checked)} />
+            <input type="checkbox" className="size-6 accent-[#0a58ff]" checked={archived} onChange={e => setArchived(e.target.checked)} />
             Archived (hidden from the timer)
           </label>
         )}
-        {err && <p role="alert" className="font-semibold text-accent-ink dark:text-red-400">{err}</p>}
+        {err && <p role="alert" className="font-semibold text-danger dark:text-red-400">{err}</p>}
         <div className="grid grid-cols-2 gap-3">
           {state?.p ? <Button variant="danger" onClick={remove}>Delete</Button> : <Button onClick={onClose}>Cancel</Button>}
           <Button variant="primary" onClick={save}>Save</Button>

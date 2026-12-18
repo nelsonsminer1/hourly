@@ -17,10 +17,14 @@ export interface Range {
   to: string | null;
 }
 
-/** Unbilled, finished entries for a client's projects whose start date falls in the range */
+/**
+ * Unbilled entries for a client's projects whose start date falls in the range.
+ * Entries that round to 0 minutes (a timer stopped within seconds) are left off,
+ * so they never print as 0.00-hour lines.
+ */
 export function selectBillable(entries: Entry[], projectIds: Set<number>, range: Range): Entry[] {
   return entries
-    .filter(e => e.invoiceId == null && projectIds.has(e.projectId) && e.end > e.start)
+    .filter(e => e.invoiceId == null && projectIds.has(e.projectId) && entryMinutes(e) > 0)
     .filter(e => {
       const d = localDate(e.start);
       return (!range.from || d >= range.from) && (!range.to || d <= range.to);

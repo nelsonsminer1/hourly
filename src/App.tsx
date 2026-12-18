@@ -50,7 +50,7 @@ export default function App() {
               type="button"
               onClick={() => setTab(t)}
               aria-current={tab === t ? 'page' : undefined}
-              className={`flex min-h-16 flex-col items-center justify-center gap-0.5 border-t-4 text-xs font-bold ${tab === t ? 'border-accent text-accent-ink dark:text-red-400' : 'border-transparent'}`}
+              className={`flex min-h-16 flex-col items-center justify-center gap-0.5 border-t-4 text-xs font-bold ${tab === t ? 'border-accent text-accent-ink dark:text-accent-light' : 'border-transparent'}`}
             >
               {ICONS[t]}
               {t === 'home' ? 'Timer' : TITLES[t]}

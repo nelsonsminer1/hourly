@@ -140,7 +140,7 @@ function Stat({ label, big, small, hot }: { label: string; big: string; small: s
   return (
     <div className="border-b border-neutral-300 py-3 dark:border-neutral-700">
       <div className="text-sm text-neutral-500">{label}</div>
-      <div className={`num text-[clamp(24px,7vw,36px)] font-extrabold leading-tight ${hot ? 'text-accent-ink dark:text-red-400' : ''}`}>{big}</div>
+      <div className={`num text-[clamp(24px,7vw,36px)] font-extrabold leading-tight ${hot ? 'text-accent-ink dark:text-accent-light' : ''}`}>{big}</div>
       <div className="num text-sm text-neutral-500">{small}</div>
     </div>
   );

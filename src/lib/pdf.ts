@@ -15,7 +15,7 @@ export function invoicePdf(inv: Invoice, s: Settings): Blob {
   const money = (c: number) => clean(formatMoney(c, s.currency));
   let y = M;
 
-  doc.setFillColor(228, 0, 43);
+  doc.setFillColor(10, 88, 255);
   doc.rect(M, y, W - 2 * M, 5, 'F');
   y += 24;
 

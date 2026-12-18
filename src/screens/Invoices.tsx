@@ -144,7 +144,7 @@ function Row({ k, v, big }: { k: string; v: string; big?: boolean }) {
 }
 
 function StatusChip({ status }: { status: InvoiceStatus }) {
-  const c = status === 'paid' ? 'border-neutral-400 text-neutral-500' : status === 'sent' ? 'border-accent text-accent-ink dark:text-red-400' : 'border-current';
+  const c = status === 'paid' ? 'border-neutral-400 text-neutral-500' : status === 'sent' ? 'border-accent text-accent-ink dark:text-accent-light' : 'border-current';
   return <span className={`inline-block border px-1.5 text-xs font-bold ${c}`}>{STATUS_LABEL[status]}</span>;
 }
 

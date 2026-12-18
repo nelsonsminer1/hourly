@@ -109,7 +109,7 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
         </Field>
         <Field label="Note"><input className="input" value={note} onChange={x => setNote(x.target.value)} placeholder="What did you work on?" /></Field>
         {entry?.invoiceId != null && <p className="text-sm text-neutral-500">Already billed on {invoice ?? 'an invoice'}. Changes here won’t change that invoice.</p>}
-        {error && <p className="font-semibold text-accent-ink dark:text-red-400" role="alert">{error}</p>}
+        {error && <p className="font-semibold text-danger dark:text-red-400" role="alert">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
           {entry ? <Button variant="danger" onClick={remove}>Delete</Button> : <Button onClick={onClose}>Cancel</Button>}
           <Button variant="primary" onClick={save}>Save</Button>

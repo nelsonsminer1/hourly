@@ -5,7 +5,7 @@ const variants: Record<Variant, string> = {
   primary: 'bg-black text-white border-black dark:bg-neutral-100 dark:text-black dark:border-neutral-100',
   accent: 'bg-accent text-white border-accent',
   plain: 'bg-transparent border-black dark:border-neutral-300',
-  danger: 'bg-transparent border-accent-ink text-accent-ink dark:text-red-400 dark:border-red-400'
+  danger: 'bg-transparent border-danger text-danger dark:text-red-400 dark:border-red-400'
 };
 
 export function Button({ variant = 'plain', className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
@@ -116,7 +116,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div role="status" className="no-print fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[35] mx-auto flex max-w-md items-center justify-between gap-3 bg-black px-4 py-2 text-white dark:bg-neutral-100 dark:text-black">
           <span className="py-2">{msg.text}</span>
           {msg.undo && (
-            <button type="button" className="min-h-11 px-3 font-bold text-red-300 dark:text-accent" onClick={() => { msg.undo!(); setMsg(null); }}>
+            <button type="button" className="min-h-11 px-3 font-bold text-blue-300 dark:text-accent" onClick={() => { msg.undo!(); setMsg(null); }}>
               Undo
             </button>
           )}

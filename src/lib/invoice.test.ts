@@ -55,7 +55,8 @@ describe('selecting time to bill', () => {
     e(3, 11, 10, 9, 45),
     e(4, 10, 12, 9, 60, 99), // already billed
     e(5, 99, 12, 9, 60), // another client's project
-    { ...e(6, 10, 15, 9, 0) } // zero length
+    { ...e(6, 10, 15, 9, 0) }, // zero length
+    { ...e(7, 10, 16, 9, 0), end: at(16, 9) + 20_000 } // timer stopped after 20 seconds
   ];
   const ids = new Set([10, 11]);
   it('"all unbilled" takes every unbilled entry for the client, oldest first', () => {

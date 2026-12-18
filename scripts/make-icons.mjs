@@ -21,7 +21,7 @@ const browser = await chromium.launch();
 for (const [name, size, scale] of out) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
   const inner = Math.round(size * scale);
-  await page.setContent(`<body style="margin:0;background:#e4002b;display:grid;place-items:center;height:100vh">
+  await page.setContent(`<body style="margin:0;background:#0a58ff;display:grid;place-items:center;height:100vh">
     <div style="width:${inner}px;height:${inner}px">${svg.replace('<svg ', '<svg width="100%" height="100%" ')}</div></body>`);
   await page.screenshot({ path: new URL(`../public/${name}`, import.meta.url).pathname });
   await page.close();

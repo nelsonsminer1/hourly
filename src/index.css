@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --color-accent: #e4002b;
-  --color-accent-ink: #c8001f;
+  --color-accent: #0a58ff;        /* brand blue: buttons, timer, highlights */
+  --color-accent-ink: #0040c8;    /* blue for text on white */
+  --color-accent-light: #7aa2ff;  /* blue for text in dark mode */
+  --color-danger: #c8001f;        /* red stays for delete and errors */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
 }
 
