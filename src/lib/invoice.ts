@@ -1,4 +1,4 @@
-import type { Client, Entry, Grouping, InvoiceLine, Project } from '../db';
+import type { Client, Entry, Grouping, InvoiceItem, InvoiceLine, Project } from '../db';
 import { amountCents, hoursFromMinutes, taxCents } from './money';
 import { entryMinutes, localDate, prettyDate } from './time';
 
@@ -77,8 +77,9 @@ export function buildLines(entries: Entry[], projects: Map<number, Project>, cli
   });
 }
 
-export function totals(lines: InvoiceLine[], taxRatePercent: number): Totals {
-  const subtotal = lines.reduce((s, l) => s + l.amountCents, 0);
+/** Totals for the time lines plus any fixed-cost items (goods etc.), with tax on the lot. */
+export function totals(lines: InvoiceLine[], taxRatePercent: number, items: Pick<InvoiceItem, 'amountCents'>[] = []): Totals {
+  const subtotal = lines.reduce((s, l) => s + l.amountCents, 0) + items.reduce((s, i) => s + i.amountCents, 0);
   const tax = taxCents(subtotal, taxRatePercent);
   return {
     lines,

@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import type { Invoice, Settings } from '../db';
+import type { Invoice, Receipt, Settings } from '../db';
 import { formatMoney } from './money';
 import { prettyDate } from './time';
 
@@ -8,8 +8,11 @@ const clean = (s: string | null | undefined) =>
   String(s ?? '').replace(/[\u2013\u2014]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u202F\u2009]/g, ' ').replace(/[^\x20-\x7E\n\u00A0-\u00FF\u20AC]/g, '');
 
-/** Builds the invoice PDF synchronously, so it can be shared within the same tap on iOS. */
-export function invoicePdf(inv: Invoice, s: Settings): Blob {
+/**
+ * Builds the invoice PDF synchronously, so it can be shared within the same tap on iOS.
+ * Receipt photos for the invoice's items go on pages at the end.
+ */
+export function invoicePdf(inv: Invoice, s: Settings, receipts: Receipt[] = []): Blob {
   const doc = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 54;
   const money = (c: number) => clean(formatMoney(c, s.currency));
@@ -75,6 +78,15 @@ export function invoicePdf(inv: Invoice, s: Settings): Blob {
     doc.setLineWidth(0.5).setDrawColor(210).line(M, y, W - M, y);
     y += 15;
   }
+  for (const it of inv.items ?? []) {
+    const d = doc.splitTextToSize(clean(it.description + (it.receiptId != null ? ' (receipt attached)' : '')), W - 2 * M - 230);
+    if (y + d.length * 12 > H - M - 30) { doc.addPage(); y = M; head(); }
+    doc.text(d, M, y);
+    doc.text(money(it.amountCents), W - M, y, { align: 'right' });
+    y += (d.length - 1) * 12 + 8;
+    doc.setLineWidth(0.5).setDrawColor(210).line(M, y, W - M, y);
+    y += 15;
+  }
 
   if (y > H - M - 150) { doc.addPage(); y = M; }
   y += 4;
@@ -86,7 +98,7 @@ export function invoicePdf(inv: Invoice, s: Settings): Blob {
     y += big ? 20 : 16;
   };
   const hours = inv.lines.reduce((t, l) => t + l.hours, 0);
-  row(`Subtotal (${hours.toFixed(2)} hrs)`, money(inv.subtotalCents));
+  row(hours > 0 ? `Subtotal (${hours.toFixed(2)} hrs)` : 'Subtotal', money(inv.subtotalCents));
   if (inv.taxRate) row(`Tax (${inv.taxRate}%)`, money(inv.taxCents));
   doc.setLineWidth(2).setDrawColor(0).line(tx, y - 8, W - M, y - 8);
   y += 10;
@@ -101,6 +113,19 @@ export function invoicePdf(inv: Invoice, s: Settings): Blob {
     y += 14;
     doc.setFont('helvetica', 'normal').text(b, M, y);
     y += b.length * 12 + 12;
+  }
+
+  // One page per receipt photo, scaled to fit.
+  const byId = new Map(receipts.map(r => [r.id!, r]));
+  for (const it of inv.items ?? []) {
+    const r = it.receiptId != null ? byId.get(it.receiptId) : undefined;
+    if (!r) continue;
+    doc.addPage();
+    doc.setFont('helvetica', 'bold').setFontSize(12).text(clean(`Receipt: ${it.description}`), M, M);
+    doc.setFont('helvetica', 'normal').text(money(it.amountCents), W - M, M, { align: 'right' });
+    const top = M + 16, maxW = W - 2 * M, maxH = H - top - M;
+    const k = Math.min(maxW / r.w, maxH / r.h);
+    try { doc.addImage(r.image, 'JPEG', M, top, r.w * k, r.h * k, `receipt-${r.id}`, 'FAST'); } catch { /* skip an unreadable photo */ }
   }
 
   return doc.output('blob');

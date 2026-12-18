@@ -1,14 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
-import { createInvoice, deleteInvoice, previewInvoice, setInvoiceStatus, updateInvoiceTax } from '../actions';
+import { createInvoice, deleteInvoice, previewInvoice, removeInvoiceItem, saveInvoiceItem, setInvoiceStatus, updateInvoiceTax } from '../actions';
 import { InvoicePaper } from '../components/InvoicePaper';
-import { Button, Empty, Field, Heading, Segmented, useToast } from '../components/ui';
-import { db, type Grouping, type InvoiceStatus } from '../db';
+import { Button, Empty, Field, Heading, Segmented, Sheet, useToast } from '../components/ui';
+import { db, type Grouping, type Invoice, type InvoiceItem, type InvoiceStatus, type Receipt } from '../db';
 import { useClientsProjects, useSettings } from '../hooks';
 import { formatMoney } from '../lib/money';
 import { invoiceFilename, invoicePdf } from '../lib/pdf';
 import { shareFile } from '../lib/share';
 import { sumEntries } from '../lib/stats';
+import { shrinkPhoto } from '../lib/image';
 import { localDate, prettyDate, startOfMonth, today } from '../lib/time';
 
 const STATUS_LABEL: Record<InvoiceStatus, string> = { draft: 'Draft', sent: 'Sent', paid: 'Paid' };
@@ -117,6 +118,7 @@ function InvoiceHome({ open }: { open: (id: number) => void }) {
           {preview?.lines.length ? `Create invoice ${s.invoicePrefix}${String(s.nextInvoiceSeq).padStart(4, '0')}` : 'No unbilled time for this choice'}
         </Button>
         <p className="text-sm text-neutral-500">Creating the invoice marks these entries as billed, so they can’t be invoiced twice. Delete the invoice to release them.</p>
+        {s.weeklyInvoices && <p className="text-sm text-neutral-500">Weekly invoices are on: Monday–Saturday time goes onto each client’s weekly draft by itself, so what’s left here is Sunday time, older time, or time from a week you’ve already sent.</p>}
       </div>
 
       <Heading>Invoices</Heading>
@@ -126,7 +128,7 @@ function InvoiceHome({ open }: { open: (id: number) => void }) {
           <button key={i.id} type="button" onClick={() => open(i.id!)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-neutral-300 py-3 text-left dark:border-neutral-700">
             <span className="min-w-0">
               <span className="block truncate font-semibold">{i.number} · {i.client.name}</span>
-              <span className="block text-sm text-neutral-500">Issued {prettyDate(i.issueDate)}{i.status === 'sent' && i.dueDate < today() ? ' · overdue' : ''}</span>
+              <span className="block text-sm text-neutral-500">{i.week ? `Week of ${weekLabel(i)}` : `Issued ${prettyDate(i.issueDate)}`}{i.status === 'sent' && i.dueDate < today() ? ' · overdue' : ''}</span>
             </span>
             <span className="text-right">
               <span className="num block font-bold">{m(i.totalCents)}</span>
@@ -148,21 +150,30 @@ function StatusChip({ status }: { status: InvoiceStatus }) {
   return <span className={`inline-block border px-1.5 text-xs font-bold ${c}`}>{STATUS_LABEL[status]}</span>;
 }
 
+/** "Dec 14 – Dec 19, 2026" for a weekly invoice */
+function weekLabel(i: Invoice) {
+  const a = new Date(`${i.periodFrom}T00:00`), b = new Date(`${i.periodTo}T00:00`);
+  return `${a.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${b.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+}
+
 function InvoiceDetail({ id, back }: { id: number; back: () => void }) {
   const inv = useLiveQuery(async () => (await db.invoices.get(id)) ?? null, [id]);
+  const receipts = useLiveQuery(() => db.receipts.where('invoiceId').equals(id).toArray(), [id], [] as Receipt[]);
+  const [item, setItem] = useState<InvoiceItem | 'new' | null>(null);
   const s = useSettings();
   const toast = useToast();
   useEffect(() => { if (inv === null) back(); }, [inv, back]);
   if (!inv) return null;
 
   async function share() {
-    const blob = invoicePdf(inv!, s); // synchronous, so the share sheet still counts as part of the tap
+    const blob = invoicePdf(inv!, s, receipts); // synchronous, so the share sheet still counts as part of the tap
     const r = await shareFile(blob, invoiceFilename(inv!), `Invoice ${inv!.number}`);
     if (r === 'downloaded') toast('PDF downloaded');
     if (r !== 'cancelled' && inv!.status === 'draft' && confirm('Mark this invoice as sent?')) await setInvoiceStatus(id, 'sent');
   }
   async function remove() {
-    if (!confirm(`Delete ${inv!.number}? Its ${inv!.entryIds.length} time entries go back to unbilled.`)) return;
+    const extra = inv!.week ? ' This week won’t get a weekly invoice again, so you can invoice that time by hand.' : '';
+    if (!confirm(`Delete ${inv!.number}? Its ${inv!.entryIds.length} time entries go back to unbilled.${extra}`)) return;
     await deleteInvoice(id);
     toast(`${inv!.number} deleted`);
     back();
@@ -177,6 +188,7 @@ function InvoiceDetail({ id, back }: { id: number; back: () => void }) {
       </div>
       <h2 className="no-print mt-2 text-3xl font-extrabold">{inv.number}</h2>
       <p className="no-print text-neutral-500">{inv.client.name} · {formatMoney(inv.totalCents, s.currency)}</p>
+      {inv.week && <p className="no-print text-sm text-neutral-500">Weekly invoice · {weekLabel(inv)}{draft ? ' · new time this week is added automatically' : ''}</p>}
 
       <div className="no-print mt-4 grid gap-3">
         <Segmented label="Status" value={inv.status} onChange={v => setInvoiceStatus(id, v)} options={[['draft', 'Draft'], ['sent', 'Sent'], ['paid', 'Paid']]} />
@@ -185,6 +197,27 @@ function InvoiceDetail({ id, back }: { id: number; back: () => void }) {
           <Button onClick={() => window.print()}>Print</Button>
           <Button variant="danger" onClick={remove}>Delete</Button>
         </div>
+        {draft && (
+          <div className="border-2 border-black p-3 dark:border-neutral-300">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-bold">Goods &amp; other items</span>
+              <Button className="min-h-11 px-3" onClick={() => setItem('new')}>+ Add item</Button>
+            </div>
+            {(inv.items ?? []).length ? (
+              <div className="mt-2">
+                {inv.items!.map(it => (
+                  <button key={it.id} type="button" onClick={() => setItem(it)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-neutral-300 py-3 text-left dark:border-neutral-700">
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{it.description}</span>
+                      <span className="block text-sm text-neutral-500">{it.receiptId != null ? 'Receipt photo attached' : 'No receipt'}</span>
+                    </span>
+                    <span className="num font-bold">{formatMoney(it.amountCents, s.currency)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : <p className="mt-2 text-sm text-neutral-500">Add a fixed cost, such as goods or materials, with a photo of the receipt if you have one.</p>}
+          </div>
+        )}
         {draft && (
           <details className="border-2 border-black p-3 dark:border-neutral-300">
             <summary className="min-h-8 cursor-pointer font-bold">Edit draft details</summary>
@@ -200,8 +233,76 @@ function InvoiceDetail({ id, back }: { id: number; back: () => void }) {
         )}
         {inv.paidAt && <p className="text-sm text-neutral-500">Paid {prettyDate(localDate(inv.paidAt))}</p>}
       </div>
-      <div className="mt-5"><InvoicePaper inv={inv} s={s} /></div>
+      <div className="mt-5"><InvoicePaper inv={inv} s={s} receipts={receipts} /></div>
+      <ItemSheet invoiceId={id} item={item} receipt={item && item !== 'new' && item.receiptId != null ? receipts.find(r => r.id === item.receiptId) : undefined} currency={s.currency} onClose={() => setItem(null)} />
     </div>
+  );
+}
+
+/** Add or edit a fixed-cost item (goods etc.) on a draft invoice, with an optional receipt photo. */
+function ItemSheet({ invoiceId, item, receipt, currency, onClose }: { invoiceId: number; item: InvoiceItem | 'new' | null; receipt?: Receipt; currency: string; onClose: () => void }) {
+  const toast = useToast();
+  const [description, setDescription] = useState('Goods');
+  const [amount, setAmount] = useState('');
+  // undefined = unchanged, null = removed, object = new photo
+  const [photo, setPhoto] = useState<{ image: string; w: number; h: number } | null | undefined>(undefined);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!item) return;
+    setErr('');
+    setPhoto(undefined);
+    setDescription(item === 'new' ? 'Goods' : item.description);
+    setAmount(item === 'new' ? '' : (item.amountCents / 100).toFixed(2));
+  }, [item]);
+
+  const shown = photo === undefined ? receipt?.image : photo?.image;
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    try { setPhoto(await shrinkPhoto(file)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  async function save() {
+    const n = Number(amount.replace(/[^0-9.,-]/g, '').replace(',', '.'));
+    if (amount.trim() === '' || !(n >= 0)) return setErr(`Enter the cost, e.g. 45.99 (${currency}).`);
+    await saveInvoiceItem(invoiceId, item === 'new' || !item ? null : item.id, { description, amountCents: Math.round(n * 100), receipt: photo });
+    toast(item === 'new' ? 'Item added' : 'Item saved');
+    onClose();
+  }
+  async function remove() {
+    if (!item || item === 'new' || !confirm(`Remove “${item.description}” from this invoice?`)) return;
+    await removeInvoiceItem(invoiceId, item.id);
+    toast('Item removed');
+    onClose();
+  }
+
+  return (
+    <Sheet open={!!item} onClose={onClose} title={item === 'new' ? 'Add item' : 'Edit item'}>
+      <div className="grid gap-4">
+        <Field label="What is it?"><input className="input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Goods" /></Field>
+        <Field label="Cost" hint="A fixed amount, added to the invoice as it is.">
+          <input className="input num" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setErr(''); }} placeholder="0.00" />
+        </Field>
+        <div>
+          <span className="label">Receipt photo (optional)</span>
+          {shown && <img src={shown} alt="Receipt" className="mb-3 max-h-72 w-full border border-neutral-300 bg-white object-contain dark:border-neutral-700" />}
+          <div className="grid grid-cols-2 gap-3">
+            <label className={`grid min-h-12 cursor-pointer place-items-center border-2 border-black font-bold dark:border-neutral-300 ${shown ? '' : 'col-span-2'}`}>
+              {busy ? 'Reading photo…' : shown ? 'Change photo' : 'Add receipt photo'}
+              <input type="file" accept="image/*" className="sr-only" onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {shown && <Button onClick={() => setPhoto(null)}>Remove photo</Button>}
+          </div>
+          <p className="mt-1 text-sm text-neutral-500">Take a picture or choose one from your photos. It’s added to the end of the invoice PDF.</p>
+        </div>
+        {err && <p role="alert" className="font-semibold text-danger dark:text-red-400">{err}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          {item !== 'new' ? <Button variant="danger" onClick={remove}>Remove</Button> : <Button onClick={onClose}>Cancel</Button>}
+          <Button variant="primary" disabled={busy} onClick={save}>Save</Button>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 

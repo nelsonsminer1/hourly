@@ -1,11 +1,14 @@
-import type { Invoice, Settings } from '../db';
+import type { Invoice, Receipt, Settings } from '../db';
 import { formatMoney } from '../lib/money';
 import { prettyDate } from '../lib/time';
 
 /** The invoice as the client sees it: always black on white, in both themes. */
-export function InvoicePaper({ inv, s }: { inv: Invoice; s: Settings }) {
+export function InvoicePaper({ inv, s, receipts = [] }: { inv: Invoice; s: Settings; receipts?: Receipt[] }) {
   const m = (c: number) => formatMoney(c, s.currency);
   const hours = inv.lines.reduce((t, l) => t + l.hours, 0);
+  const items = inv.items ?? [];
+  const receiptMap = new Map(receipts.map(r => [r.id!, r]));
+  const withReceipt = items.filter(i => i.receiptId != null && receiptMap.has(i.receiptId));
   return (
     <div className="print-only-paper overflow-x-auto bg-neutral-200 p-3 dark:bg-neutral-800">
       <article className="min-w-[330px] bg-white p-5 text-[13px] leading-snug text-black shadow [color-scheme:light]">
@@ -43,15 +46,34 @@ export function InvoicePaper({ inv, s }: { inv: Invoice; s: Settings }) {
                 <td className="py-2 pl-2 text-right whitespace-nowrap">{m(l.amountCents)}</td>
               </tr>
             ))}
+            {items.map(i => (
+              <tr key={i.id} className="border-b border-neutral-200 align-top">
+                <td className="py-2 pr-2">{i.description}{i.receiptId != null ? ' (receipt attached)' : ''}</td>
+                <td className="py-2 text-right" />
+                <td className="py-2 pl-2 text-right" />
+                <td className="py-2 pl-2 text-right whitespace-nowrap">{m(i.amountCents)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
         <div className="num ml-auto mt-3 w-full max-w-64">
-          <div className="flex justify-between py-1"><span>Subtotal ({hours.toFixed(2)} hrs)</span><span>{m(inv.subtotalCents)}</span></div>
+          <div className="flex justify-between py-1"><span>Subtotal{hours > 0 ? ` (${hours.toFixed(2)} hrs)` : ''}</span><span>{m(inv.subtotalCents)}</span></div>
           {inv.taxRate > 0 && <div className="flex justify-between py-1"><span>Tax ({inv.taxRate}%)</span><span>{m(inv.taxCents)}</span></div>}
           <div className="mt-1 flex justify-between border-t-[3px] border-black pt-2 text-lg font-extrabold"><span>Total due</span><span>{m(inv.totalCents)}</span></div>
         </div>
         {s.paymentDetails && <p className="mt-5 whitespace-pre-line"><strong>Payment details</strong>{'\n'}{s.paymentDetails}</p>}
         {inv.notes && <p className="mt-3 whitespace-pre-line text-neutral-600">{inv.notes}</p>}
+        {withReceipt.length > 0 && (
+          <section className="mt-6 break-before-page">
+            <div className="text-[11px] font-bold text-neutral-500">RECEIPTS</div>
+            {withReceipt.map(i => (
+              <figure key={i.id} className="mt-3 break-inside-avoid">
+                <figcaption className="mb-1 font-semibold">{i.description} · {m(i.amountCents)}</figcaption>
+                <img src={receiptMap.get(i.receiptId!)!.image} alt={`Receipt for ${i.description}`} className="max-h-[80vh] max-w-full border border-neutral-200 object-contain" />
+              </figure>
+            ))}
+          </section>
+        )}
       </article>
     </div>
   );

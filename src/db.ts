@@ -45,6 +45,26 @@ export interface Employee {
   createdAt: number;
 }
 
+/** A fixed-cost line on an invoice, e.g. goods or materials, with an optional receipt photo */
+export interface InvoiceItem {
+  /** Unique within the invoice */
+  id: string;
+  description: string;
+  amountCents: number;
+  /** Id in the receipts table, if a photo was added */
+  receiptId: number | null;
+}
+
+export interface Receipt {
+  id?: number;
+  invoiceId: number;
+  /** JPEG data URL, already shrunk to a sensible size */
+  image: string;
+  w: number;
+  h: number;
+  createdAt: number;
+}
+
 export type InvoiceStatus = 'draft' | 'sent' | 'paid';
 
 export interface InvoiceLine {
@@ -77,6 +97,10 @@ export interface Invoice {
   createdAt: number;
   sentAt: number | null;
   paidAt: number | null;
+  /** Fixed-cost items (goods, materials…), added on top of the time lines */
+  items?: InvoiceItem[];
+  /** For a weekly invoice: the Monday (YYYY-MM-DD) of its Monday–Saturday week. Kept up to date while it is a draft. */
+  week?: string | null;
 }
 
 export type Grouping = 'entry' | 'project';
@@ -107,6 +131,12 @@ export interface Settings {
   recoverySalt: string;
   autoLockMinutes: number;
   employeeOnInvoice: boolean;
+  /** Put each client's Monday–Saturday time on one invoice automatically */
+  weeklyInvoices: boolean;
+  /** Monday (YYYY-MM-DD) from which weekly invoicing applies; set the first time it runs */
+  weeklyFrom: string | null;
+  /** "clientId|monday" weeks whose weekly invoice you deleted, so it isn't made again */
+  weeklySkip: string[];
 }
 
 export interface RunningTimer {
@@ -115,8 +145,12 @@ export interface RunningTimer {
   employeeId?: number | null;
   projectId: number | null;
   note: string;
-  /** Epoch ms. Elapsed time is always now - startedAt, so locking or closing the app can't lose time. */
+  /** Epoch ms when the current stretch of work began. Elapsed time is always worked out from timestamps, so locking or closing the app can't lose time. */
   startedAt: number;
+  /** Set while paused (epoch ms of the pause); the clock stands still until resumed */
+  pausedAt?: number | null;
+  /** Stretches already worked before a pause; each becomes its own entry when the timer stops */
+  segments?: { start: number; end: number }[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -142,7 +176,10 @@ export const DEFAULT_SETTINGS: Settings = {
   recoveryHash: null,
   recoverySalt: '',
   autoLockMinutes: 2,
-  employeeOnInvoice: true
+  employeeOnInvoice: true,
+  weeklyInvoices: true,
+  weeklyFrom: null,
+  weeklySkip: []
 };
 
 /** Each person has their own running timer, so several employees can be clocked in at once. */
@@ -156,6 +193,7 @@ export class HourlyDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
   timer!: EntityTable<RunningTimer, 'id'>;
   employees!: EntityTable<Employee, 'id'>;
+  receipts!: EntityTable<Receipt, 'id'>;
 
   constructor() {
     super('hourly');
@@ -171,6 +209,10 @@ export class HourlyDB extends Dexie {
     this.version(2).stores({
       entries: '++id, projectId, start, invoiceId, employeeId',
       employees: '++id, name'
+    });
+    // v3: receipt photos for invoice items. Adds a table only; nothing existing changes.
+    this.version(3).stores({
+      receipts: '++id, invoiceId'
     });
   }
 }

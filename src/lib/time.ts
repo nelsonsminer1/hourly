@@ -83,3 +83,27 @@ export function parseDuration(v: string): number {
   if (t.endsWith('m')) return Math.round(Number(t.slice(0, -1)));
   return Math.round(Number(t.replace(/h$/, '').replace(',', '.')) * 60);
 }
+
+interface TimerTimes { startedAt: number; pausedAt?: number | null; segments?: { start: number; end: number }[] }
+
+/** Time worked on a timer, leaving out any paused stretches. */
+export function timerElapsedMs(t: TimerTimes, now: number = Date.now()): number {
+  const done = (t.segments ?? []).reduce((s, x) => s + Math.max(0, x.end - x.start), 0);
+  return done + (t.pausedAt != null ? 0 : elapsedMs(t.startedAt, now));
+}
+
+/** When the timer was first started (before any pauses). */
+export function timerFirstStart(t: TimerTimes): number {
+  return t.segments?.[0]?.start ?? t.startedAt;
+}
+
+/** The Monday (YYYY-MM-DD) of the Monday–Saturday work week an entry starting at `ms` falls in; null on a Sunday. */
+export function workWeek(ms: number): string | null {
+  if (new Date(ms).getDay() === 0) return null;
+  return localDate(startOfWeek(ms));
+}
+
+/** "2026-12-14" (a Monday) -> "2026-12-19" (that Saturday) */
+export function weekSaturday(monday: string): string {
+  return addDays(monday, 5);
+}

@@ -1,8 +1,8 @@
-import { db, type Client, type Employee, type Entry, type Invoice, type Project, type RunningTimer, type Settings } from '../db';
+import { db, type Client, type Employee, type Entry, type Invoice, type Project, type Receipt, type RunningTimer, type Settings } from '../db';
 
 export const BACKUP_FORMAT = 'hourly-backup';
-/** v2 added employees; v1 backups still import (as having none). */
-export const BACKUP_VERSION = 2;
+/** v2 added employees, v3 receipt photos; older backups still import (as having none). */
+export const BACKUP_VERSION = 3;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -16,11 +16,12 @@ export interface Backup {
     settings: Settings[];
     timer: RunningTimer[];
     employees: Employee[];
+    receipts: Receipt[];
   };
 }
 
 export async function exportBackup(): Promise<Backup> {
-  return db.transaction('r', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer, db.employees], async () => ({
+  return db.transaction('r', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer, db.employees, db.receipts], async () => ({
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
@@ -31,7 +32,8 @@ export async function exportBackup(): Promise<Backup> {
       invoices: await db.invoices.toArray(),
       settings: await db.settings.toArray(),
       timer: await db.timer.toArray(),
-      employees: await db.employees.toArray()
+      employees: await db.employees.toArray(),
+      receipts: await db.receipts.toArray()
     }
   }));
 }
@@ -49,13 +51,15 @@ export function validateBackup(x: unknown): Backup {
   if (d.entries.some(e => typeof e.start !== 'number' || typeof e.end !== 'number')) throw new Error('Some time entries in the backup are damaged.');
   const employees = Array.isArray(d.employees) ? d.employees : [];
   if (employees.some(e => typeof e?.id !== 'number' || typeof e.name !== 'string')) throw new Error('Some employees in the backup are damaged.');
-  return { ...b, data: { ...d, settings: Array.isArray(d.settings) ? d.settings : [], timer: Array.isArray(d.timer) ? d.timer : [], employees } };
+  const receipts = Array.isArray(d.receipts) ? d.receipts : [];
+  if (receipts.some(r => typeof r?.id !== 'number' || typeof r.image !== 'string')) throw new Error('Some receipt photos in the backup are damaged.');
+  return { ...b, data: { ...d, settings: Array.isArray(d.settings) ? d.settings : [], timer: Array.isArray(d.timer) ? d.timer : [], employees, receipts } };
 }
 
 /** Replaces everything on this device with the backup's contents. */
 export async function restoreBackup(b: Backup): Promise<void> {
-  await db.transaction('rw', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer, db.employees], async () => {
-    await Promise.all([db.clients.clear(), db.projects.clear(), db.entries.clear(), db.invoices.clear(), db.settings.clear(), db.timer.clear(), db.employees.clear()]);
+  await db.transaction('rw', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer, db.employees, db.receipts], async () => {
+    await Promise.all([db.clients.clear(), db.projects.clear(), db.entries.clear(), db.invoices.clear(), db.settings.clear(), db.timer.clear(), db.employees.clear(), db.receipts.clear()]);
     await db.clients.bulkAdd(b.data.clients);
     await db.projects.bulkAdd(b.data.projects);
     await db.entries.bulkAdd(b.data.entries);
@@ -63,5 +67,6 @@ export async function restoreBackup(b: Backup): Promise<void> {
     if (b.data.settings.length) await db.settings.bulkPut(b.data.settings);
     if (b.data.timer.length) await db.timer.bulkPut(b.data.timer);
     if (b.data.employees.length) await db.employees.bulkAdd(b.data.employees);
+    if (b.data.receipts?.length) await db.receipts.bulkAdd(b.data.receipts);
   });
 }

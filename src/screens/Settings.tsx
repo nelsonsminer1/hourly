@@ -30,8 +30,8 @@ export function Settings() {
 
   async function save() {
     // Shop-mode fields save on their own; keep their latest values rather than this form's copy.
-    const { shopMode, managerPinHash, managerPinSalt, recoveryHash, recoverySalt, autoLockMinutes, employeeOnInvoice, ...form } = f;
-    void shopMode; void managerPinHash; void managerPinSalt; void recoveryHash; void recoverySalt; void autoLockMinutes; void employeeOnInvoice;
+    const { shopMode, managerPinHash, managerPinSalt, recoveryHash, recoverySalt, autoLockMinutes, employeeOnInvoice, weeklyInvoices, weeklyFrom, weeklySkip, ...form } = f;
+    void shopMode; void managerPinHash; void managerPinSalt; void recoveryHash; void recoverySalt; void autoLockMinutes; void employeeOnInvoice; void weeklyInvoices; void weeklyFrom; void weeklySkip;
     await db.settings.put({
       ...(await getSettings()),
       ...form,
@@ -123,6 +123,23 @@ export function Settings() {
       <Field label="Next invoice number" hint={`The next invoice will be ${f.invoicePrefix}${String(Math.max(1, Math.floor(Number(f.nextInvoiceSeq) || 1))).padStart(4, '0')}. Numbers go up by one automatically.`}>
         <input className="input" inputMode="numeric" value={String(f.nextInvoiceSeq)} onChange={e => upd('nextInvoiceSeq', e.target.value as unknown as number)} />
       </Field>
+      <label className="flex min-h-12 items-start gap-3">
+        <input
+          type="checkbox"
+          className="mt-1 size-6 shrink-0 accent-[#0a58ff]"
+          checked={saved.weeklyInvoices}
+          onChange={async e => {
+            const on = e.target.checked;
+            // Turning it back on starts again from this week, so old unbilled time isn't swept up.
+            await db.settings.put({ ...(await getSettings()), weeklyInvoices: on, ...(on ? { weeklyFrom: null } : {}) });
+            toast(on ? 'Weekly invoices on' : 'Weekly invoices off');
+          }}
+        />
+        <span>
+          <span className="block font-semibold">Weekly invoices</span>
+          <span className="block text-sm text-neutral-500">Each client’s time from Monday 12:00 am to Saturday 11:59 pm goes on one invoice automatically. It stays a draft you can add goods to until you send it. Sunday time is left for you to invoice by hand.</span>
+        </span>
+      </label>
       <Field label="Default line items">
         <Segmented label="Default line items" value={f.grouping} onChange={v => upd('grouping', v)} options={[['entry', 'Each entry'], ['project', 'Per project']]} />
       </Field>
@@ -144,8 +161,8 @@ export function Settings() {
       <p className="text-sm text-neutral-500">Importing replaces all data on this phone with the backup’s.</p>
       <Button variant="danger" className="mt-6" onClick={async () => {
         if (!confirm('Erase all clients, projects, time, invoices and employees from this device? Export a backup first if you might need them.')) return;
-        await db.transaction('rw', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer, db.employees], () =>
-          Promise.all([db.clients.clear(), db.projects.clear(), db.entries.clear(), db.invoices.clear(), db.settings.put(DEFAULT_SETTINGS), db.timer.clear(), db.employees.clear()]));
+        await db.transaction('rw', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer, db.employees, db.receipts], () =>
+          Promise.all([db.clients.clear(), db.projects.clear(), db.entries.clear(), db.invoices.clear(), db.settings.put(DEFAULT_SETTINGS), db.timer.clear(), db.employees.clear(), db.receipts.clear()]));
         setDirty(false);
         toast('All data erased');
       }}>Erase all data</Button>

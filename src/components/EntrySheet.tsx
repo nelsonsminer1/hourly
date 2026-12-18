@@ -29,7 +29,10 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [dur, setDur] = useState('1:00');
-  const invoice = useInvoiceNumber(entry?.invoiceId ?? null);
+  const inv = useInvoiceInfo(entry?.invoiceId ?? null);
+  const invoice = inv?.number ?? null;
+  // A weekly invoice that's still a draft follows changes to its time.
+  const live = !!inv?.live;
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +86,7 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
 
   async function remove() {
     if (!entry?.id) return;
-    if (entry.invoiceId != null && !confirm(`This time is on invoice ${invoice ?? ''}. Delete it anyway? The invoice won’t change.`)) return;
+    if (entry.invoiceId != null && !confirm(`This time is on invoice ${invoice ?? ''}. Delete it anyway? ${live ? 'It will come off that draft invoice.' : 'The invoice won’t change.'}`)) return;
     const copy = { ...entry };
     await db.entries.delete(entry.id);
     onClose();
@@ -102,7 +105,7 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
           </Field>
         )}
         <Field label="Project">
-          <ProjectSelect value={projectId} onChange={setProjectId} clients={clients} projects={projects} />
+          <ProjectSelect value={projectId} onChange={setProjectId} clients={clients} projects={projects} allowNew />
         </Field>
         <Field label="Date"><input type="date" className="input" value={date} onChange={x => setDate(x.target.value)} /></Field>
         <div className="grid grid-cols-2 gap-3">
@@ -120,7 +123,7 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
           />
         </Field>
         <Field label="Note"><input className="input" value={note} onChange={x => setNote(x.target.value)} placeholder="What did you work on?" /></Field>
-        {entry?.invoiceId != null && <p className="text-sm text-neutral-500">Already billed on {invoice ?? 'an invoice'}. Changes here won’t change that invoice.</p>}
+        {entry?.invoiceId != null && <p className="text-sm text-neutral-500">{live ? `On the weekly draft ${invoice ?? ''}. Changes here update that invoice.` : `Already billed on ${invoice ?? 'an invoice'}. Changes here won’t change that invoice.`}</p>}
         {error && <p className="font-semibold text-danger dark:text-red-400" role="alert">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
           {entry ? <Button variant="danger" onClick={remove}>Delete</Button> : <Button onClick={onClose}>Cancel</Button>}
@@ -131,11 +134,11 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
   );
 }
 
-function useInvoiceNumber(id: number | null) {
-  const [n, setN] = useState<string | null>(null);
+function useInvoiceInfo(id: number | null) {
+  const [n, setN] = useState<{ number: string; live: boolean } | null>(null);
   useEffect(() => {
     if (id == null) return setN(null);
-    db.invoices.get(id).then(i => setN(i?.number ?? null));
+    db.invoices.get(id).then(i => setN(i ? { number: i.number, live: !!i.week && i.status === 'draft' } : null));
   }, [id]);
   return n;
 }

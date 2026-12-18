@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
-import { startTimer, stopTimer } from '../actions';
+import { pauseTimer, resumeTimer, startTimer, stopTimerEntries } from '../actions';
 import { EntryRow } from '../components/EntryRow';
 import { EntrySheet } from '../components/EntrySheet';
 import { ProjectSelect } from '../components/ProjectSelect';
@@ -10,7 +10,7 @@ import { useClientsProjects, useEmployees, useSettings } from '../hooks';
 import { effectiveRate } from '../lib/invoice';
 import { amountCents, formatMoney, hoursFromMinutes } from '../lib/money';
 import { invoiceTotals, sumEntries } from '../lib/stats';
-import { elapsedMs, entryMinutes, formatClock, formatHM, startOfMonth, startOfWeek } from '../lib/time';
+import { entryMinutes, formatClock, formatHM, startOfMonth, startOfWeek, timerElapsedMs, timerFirstStart } from '../lib/time';
 
 export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => void }) {
   const { clients, projects, clientMap, projectMap } = useClientsProjects();
@@ -18,16 +18,17 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
   const s = useSettings();
   const toast = useToast();
   const timer = useLiveQuery(async () => (await db.timer.get('current')) ?? null, []);
-  const now = useNow(!!timer);
+  const now = useNow(!!timer && timer.pausedAt == null);
   const [projectId, setProjectId] = useState<number | null>(() => Number(localStorage.getItem('hourly.lastProject')) || null);
   const [note, setNote] = useState('');
   const [editing, setEditing] = useState<Entry | null>(null);
   const [adding, setAdding] = useState(false);
 
   // Load the running timer's project and note into the form when it starts (or on another launch).
+  const firstStart = timer ? timerFirstStart(timer) : null;
   useEffect(() => {
     if (timer) { setProjectId(timer.projectId); setNote(timer.note); }
-  }, [timer?.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [firstStart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const weekStart = startOfWeek(now), monthStart = startOfMonth(now);
   const monthKey = `${weekStart}|${monthStart}`;
@@ -43,7 +44,8 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
   const unbilledCents = sumEntries(unbilled, 0, Infinity, projectMap, clientMap).cents;
 
   const running = !!timer;
-  const ms = timer ? elapsedMs(timer.startedAt, now) : 0;
+  const paused = timer?.pausedAt != null;
+  const ms = timer ? timerElapsedMs(timer, now) : 0;
   const p = projectId != null ? projectMap.get(projectId) : undefined;
   const rate = effectiveRate(p, p ? clientMap.get(p.clientId) : undefined);
   const money = (c: number) => formatMoney(c, s.currency);
@@ -63,11 +65,12 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
       return;
     }
     const t = timer!;
-    const e = await stopTimer();
-    if (!e) return;
+    const es = await stopTimerEntries();
+    if (!es.length) return;
     setNote('');
-    toast(`Logged ${formatHM(entryMinutes(e))} to ${projectMap.get(e.projectId)?.name ?? 'project'}`, async () => {
-      await db.entries.delete(e.id!);
+    const minutes = es.reduce((m, e) => m + entryMinutes(e), 0);
+    toast(`Logged ${formatHM(minutes)} to ${projectMap.get(es[0].projectId)?.name ?? 'project'}`, async () => {
+      await db.entries.bulkDelete(es.map(e => e.id!));
       await db.timer.put(t);
     });
   }
@@ -86,29 +89,35 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
     <div className="pb-4">
       <section aria-label="Timer" className="pt-2">
         <div
-          className={`num text-[clamp(64px,22vw,150px)] font-black leading-[0.9] tracking-tight ${running ? 'text-accent' : ''}`}
-          aria-label={`Elapsed ${formatClock(ms)}`}
+          className={`num text-[clamp(64px,22vw,150px)] font-black leading-[0.9] tracking-tight ${running && !paused ? 'text-accent' : ''} ${paused ? 'opacity-50' : ''}`}
+          aria-label={`${paused ? 'Paused at' : 'Elapsed'} ${formatClock(ms)}`}
         >
           {formatClock(ms)}
         </div>
         <p className="num mt-2 min-h-6 text-neutral-500">
           {running
-            ? `Since ${new Date(timer!.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rate ? ` · ${money(amountCents(hoursFromMinutes(ms / 60000), rate))} so far` : ''}`
+            ? `${paused ? 'Paused' : `Since ${new Date(firstStart!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}${rate ? ` · ${money(amountCents(hoursFromMinutes(ms / 60000), rate))} so far` : ''}`
             : p ? `${money(Math.round(rate * 100))}/hr` : 'Pick a project to start'}
         </p>
         <div className="mt-5 grid gap-3">
           <label className="sr-only" htmlFor="timer-project">Project</label>
-          <ProjectSelect id="timer-project" value={projectId} onChange={pick} clients={clients} projects={projects} />
+          <ProjectSelect id="timer-project" value={projectId} onChange={pick} clients={clients} projects={projects} allowNew />
           <label className="sr-only" htmlFor="timer-note">Note</label>
           <input id="timer-note" className="input" value={note} onChange={e => changeNote(e.target.value)} placeholder="Add a note (optional)" autoComplete="off" />
-          <Button
-            variant={running ? 'primary' : 'accent'}
-            className="min-h-20 text-2xl"
-            disabled={!running && projectId == null}
-            onClick={toggle}
-          >
-            {running ? 'Stop' : 'Start'}
-          </Button>
+          {running ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                variant={paused ? 'accent' : 'plain'}
+                className="min-h-20 text-2xl"
+                onClick={() => (paused ? resumeTimer() : pauseTimer())}
+              >
+                {paused ? 'Resume' : 'Pause'}
+              </Button>
+              <Button variant="primary" className="min-h-20 text-2xl" onClick={toggle}>Stop</Button>
+            </div>
+          ) : (
+            <Button variant="accent" className="min-h-20 text-2xl" disabled={projectId == null} onClick={toggle}>Start</Button>
+          )}
           <Button onClick={() => setAdding(true)}>Add time manually</Button>
         </div>
       </section>

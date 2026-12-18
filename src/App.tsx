@@ -3,10 +3,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { PinPad } from './components/PinPad';
 import { Button, useNow, useToast } from './components/ui';
 import { db } from './db';
-import { useSettingsLoaded } from './hooks';
+import { useSettingsLoaded, useWeeklyInvoices } from './hooks';
 import { LockCtx } from './lock';
 import { checkSecret, normalizeCode } from './lib/pin';
-import { elapsedMs, formatClock } from './lib/time';
+import { formatClock, timerElapsedMs } from './lib/time';
 import { Clients } from './screens/Clients';
 import { Entries } from './screens/Entries';
 import { Home } from './screens/Home';
@@ -31,6 +31,7 @@ const ICONS: Record<Tab, ReactNode> = {
 
 export default function App() {
   const s = useSettingsLoaded();
+  useWeeklyInvoices();
   const [unlocked, setUnlocked] = useState(false);
   const [gate, setGate] = useState<'shop' | 'pin' | 'recover'>('shop');
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('hourly.tab') as Tab) || 'home');
@@ -148,12 +149,13 @@ function Recover({ onCancel, onOk }: { onCancel: () => void; onOk: () => void })
 /** Header clock while your own timer runs. Ticks on its own so the rest of the app doesn't redraw every second. */
 function RunningClock({ onClick }: { onClick: () => void }) {
   const timer = useLiveQuery(() => db.timer.get('current'), []);
-  const now = useNow(!!timer);
+  const now = useNow(!!timer && timer.pausedAt == null);
   if (!timer) return null;
+  const paused = timer.pausedAt != null;
   return (
-    <button type="button" onClick={onClick} className="num flex min-h-11 items-center gap-2 bg-accent px-3 font-bold text-white" aria-label="Timer running, go to timer">
-      <span className="size-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" />
-      {formatClock(elapsedMs(timer.startedAt, now))}
+    <button type="button" onClick={onClick} className={`num flex min-h-11 items-center gap-2 px-3 font-bold ${paused ? 'border-2 border-accent text-accent-ink dark:text-accent-light' : 'bg-accent text-white'}`} aria-label={paused ? 'Timer paused, go to timer' : 'Timer running, go to timer'}>
+      {paused ? <span aria-hidden="true">❚❚</span> : <span className="size-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" />}
+      {formatClock(timerElapsedMs(timer, now))}
     </button>
   );
 }
