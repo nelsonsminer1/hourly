@@ -3,7 +3,7 @@ import { effectiveRate } from '../lib/invoice';
 import { amountCents, formatMoney, hoursFromMinutes } from '../lib/money';
 import { entryMinutes, formatHM, localTime } from '../lib/time';
 
-export function EntryRow({ e, project, client, currency, onClick }: { e: Entry; project?: Project; client?: Client; currency: string; onClick: () => void }) {
+export function EntryRow({ e, project, client, currency, onClick, who }: { e: Entry; project?: Project; client?: Client; currency: string; onClick: () => void; who?: string }) {
   const m = entryMinutes(e);
   const cents = amountCents(hoursFromMinutes(m), effectiveRate(project, client));
   return (
@@ -14,7 +14,7 @@ export function EntryRow({ e, project, client, currency, onClick }: { e: Entry; 
           {e.invoiceId != null && <span className="ml-2 border border-neutral-400 px-1 text-xs font-bold text-neutral-500">Billed</span>}
         </span>
         <span className="block truncate text-sm text-neutral-500">
-          {[client?.name, e.note ? project?.name : null].filter(Boolean).join(' · ')} · {localTime(e.start)}–{localTime(e.end)}
+          {[who, client?.name, e.note ? project?.name : null].filter(Boolean).join(' · ')} · {localTime(e.start)}–{localTime(e.end)}
         </span>
       </span>
       <span className="num text-right">

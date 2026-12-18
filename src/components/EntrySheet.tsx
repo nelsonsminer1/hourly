@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { db, type Entry } from '../db';
-import { useClientsProjects } from '../hooks';
+import { useClientsProjects, useEmployees } from '../hooks';
 import { formatHM, fromLocal, localDate, localTime, parseDuration, today } from '../lib/time';
 import { Button, Field, Sheet, useToast } from './ui';
 import { ProjectSelect } from './ProjectSelect';
@@ -16,9 +16,11 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
   open: boolean;
   entry: Entry | null;
   onClose: () => void;
-  defaults?: { projectId: number | null; note: string };
+  defaults?: { projectId: number | null; note: string; employeeId?: number | null };
 }) {
   const { clients, projects } = useClientsProjects();
+  const { employees } = useEmployees();
+  const [employeeId, setEmployeeId] = useState<number | null>(null);
   const toast = useToast();
   const [projectId, setProjectId] = useState<number | null>(null);
   const [date, setDate] = useState(today());
@@ -38,7 +40,9 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
       setStart(localTime(entry.start));
       setEnd(localTime(entry.end));
       setNote(entry.note);
+      setEmployeeId(entry.employeeId ?? null);
     } else {
+      setEmployeeId(defaults?.employeeId ?? null);
       const last = defaults?.projectId ?? (Number(localStorage.getItem('hourly.lastProject')) || null);
       setProjectId(last && projects.some(p => p.id === last) ? last : null);
       // Default to the hour that just ended, like a timer stopped now.
@@ -69,7 +73,7 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
     if (projectId == null) return setError('Choose a project.');
     if (!date || !start || !end) return setError('Fill in the date, start and end.');
     if (parseDuration(dur) !== minutes) return setError('Enter a duration like 1:30, 1.5 or 90m, under 24 hours.');
-    const rec: Entry = { ...(entry ?? { invoiceId: null }), projectId, start: s, end: e, note: note.trim() };
+    const rec: Entry = { ...(entry ?? { invoiceId: null }), projectId, start: s, end: e, note: note.trim(), employeeId };
     if (entry?.id) await db.entries.put({ ...rec, id: entry.id });
     else await db.entries.add(rec);
     localStorage.setItem('hourly.lastProject', String(projectId));
@@ -89,6 +93,14 @@ export function EntrySheet({ open, entry, onClose, defaults }: {
   return (
     <Sheet open={open} onClose={onClose} title={entry ? 'Edit time' : 'Add time'}>
       <div className="grid gap-4">
+        {employees.length > 0 && (
+          <Field label="Who">
+            <select className="input" value={employeeId ?? ''} onChange={x => setEmployeeId(x.target.value ? Number(x.target.value) : null)}>
+              <option value="">You</option>
+              {employees.filter(m => m.active || m.id === employeeId).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label="Project">
           <ProjectSelect value={projectId} onChange={setProjectId} clients={clients} projects={projects} />
         </Field>

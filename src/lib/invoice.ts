@@ -40,14 +40,18 @@ export interface Totals {
   totalCents: number;
 }
 
-export function buildLines(entries: Entry[], projects: Map<number, Project>, client: Client, grouping: Grouping): InvoiceLine[] {
+/**
+ * Invoice lines for the chosen entries. With `employeeNames`, per-entry lines also say who did the work.
+ */
+export function buildLines(entries: Entry[], projects: Map<number, Project>, client: Client, grouping: Grouping, employeeNames?: Map<number, string>): InvoiceLine[] {
   if (grouping === 'entry') {
     return entries.map(e => {
       const p = projects.get(e.projectId);
       const rate = effectiveRate(p, client);
       const hours = hoursFromMinutes(entryMinutes(e));
       const what = [p?.name, e.note].filter(Boolean).join(' – ');
-      return { description: `${prettyDate(localDate(e.start))} · ${what || 'Professional services'}`, hours, rate, amountCents: amountCents(hours, rate), entryIds: [e.id!] };
+      const who = e.employeeId != null ? employeeNames?.get(e.employeeId) : undefined;
+      return { description: `${prettyDate(localDate(e.start))} · ${what || 'Professional services'}${who ? ` (${who})` : ''}`, hours, rate, amountCents: amountCents(hours, rate), entryIds: [e.id!] };
     });
   }
   // One line per project (and per rate, in case a project's rate changed)

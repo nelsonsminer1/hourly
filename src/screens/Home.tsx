@@ -6,7 +6,7 @@ import { EntrySheet } from '../components/EntrySheet';
 import { ProjectSelect } from '../components/ProjectSelect';
 import { Button, Empty, Heading, useNow, useToast } from '../components/ui';
 import { db, type Entry } from '../db';
-import { useClientsProjects, useSettings } from '../hooks';
+import { useClientsProjects, useEmployees, useSettings } from '../hooks';
 import { effectiveRate } from '../lib/invoice';
 import { amountCents, formatMoney, hoursFromMinutes } from '../lib/money';
 import { invoiceTotals, sumEntries } from '../lib/stats';
@@ -14,6 +14,7 @@ import { elapsedMs, entryMinutes, formatClock, formatHM, startOfMonth, startOfWe
 
 export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => void }) {
   const { clients, projects, clientMap, projectMap } = useClientsProjects();
+  const { employeeMap } = useEmployees();
   const s = useSettings();
   const toast = useToast();
   const timer = useLiveQuery(async () => (await db.timer.get('current')) ?? null, []);
@@ -127,7 +128,7 @@ export function Home({ go }: { go: (tab: 'clients' | 'invoices' | 'entries') => 
       <div className="rule">
         {recent.length ? recent.map(e => {
           const pr = projectMap.get(e.projectId);
-          return <EntryRow key={e.id} e={e} project={pr} client={pr ? clientMap.get(pr.clientId) : undefined} currency={s.currency} onClick={() => setEditing(e)} />;
+          return <EntryRow key={e.id} e={e} project={pr} client={pr ? clientMap.get(pr.clientId) : undefined} currency={s.currency} onClick={() => setEditing(e)} who={e.employeeId != null ? employeeMap.get(e.employeeId)?.name : undefined} />;
         }) : <Empty>Nothing logged yet. Tap Start, then Stop when you’re done.</Empty>}
       </div>
       <EntrySheet open={!!editing} entry={editing} onClose={() => setEditing(null)} />

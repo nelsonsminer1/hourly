@@ -11,6 +11,7 @@ Hourly is a time tracker you install on your iPhone from Safari. It works offlin
 - **Dashboard:** hours and earnings this week and this month, the unpaid total, and time not yet invoiced.
 - **Backup:** export everything to one JSON file and import it again.
 - **Dark mode:** follows the phone's setting.
+- **Shop mode:** a shared tablet where employees clock in and out on jobs with their own PIN, plus a PIN-locked manager view with job and labor reports (see section 3).
 
 ---
 
@@ -77,14 +78,42 @@ With Git: push this folder to GitHub (steps A1–A3), then in Netlify choose **A
 
 ---
 
-## 3. Keeping your data safe
+## 3. Shop mode: a shared tablet for employees
+
+Shop mode turns a tablet (or a spare phone) that stays in the shop into a time clock. Employees log time against customer jobs with their own PIN. You see hours, job totals and labor cost, and you invoice customers from the same device.
+
+**Set up the tablet**
+
+1. On the tablet, install Hourly from Safari as in step 2.
+2. Add your customers and their jobs in **Clients**. A job's hourly rate is what the customer is billed.
+3. Go to **Settings → Shop mode**, set a 4-digit **manager PIN**, and **write down the recovery code** it shows. If you forget the PIN, that code is the only way back in.
+4. Tick **Shop mode**. A **Team** tab appears.
+5. In **Team → Add employee**, enter each person's name, a 4-digit PIN to tell them, and optionally what you pay them per hour (used only for labor cost).
+6. Tap **Lock**. The tablet now shows the clock-in screen.
+
+**Every day:** an employee taps their name, enters their PIN, picks the job and taps **Clock in**. When they finish or change tasks they tap **Clock out** or **Switch to another job**. Several people can be clocked in at once, and the screen returns to the name list after a few seconds.
+
+**As the manager:** tap **Manager** at the bottom of the clock-in screen and enter your PIN. Then:
+
+- **Team** shows who's clocked in (with a button to clock out anyone who forgot), hours per person, and per job the hours, billable amount and labor cost. **Export timesheet (CSV)** gives you a spreadsheet for payroll.
+- **Time log** can be filtered by employee. You can also fix or add entries for anyone.
+- **Invoices** work as before. Each line can show who did the work (switch it off under Settings → Shop mode).
+- The manager screens lock themselves after 2 idle minutes (you can change this) and whenever the app is closed. Tap **Lock** to lock straight away.
+
+**Tips**
+
+- Keep employees inside the app with **Guided Access** (iPad Settings → Accessibility → Guided Access, then triple-click the top or Home button inside Hourly).
+- The tablet keeps **its own data**, separate from your iPhone. Invoice shop jobs from the tablet, and back the tablet up regularly with **Settings → Export backup**.
+- To start the tablet with your phone's clients, export a backup on the phone and import it on the tablet before anyone clocks in. Importing replaces everything on the tablet.
+
+## 4. Keeping your data safe
 
 - Your data lives **only on this iPhone**, inside the Home Screen app. Safari's own copy of the site is separate, so time you track in the Home Screen app does not show up in a normal Safari tab, and the other way round.
 - **Deleting the Home Screen icon deletes all of the app's data.** So does "Clear History and Website Data" in Safari's settings.
 - Export a backup regularly: **Settings → Export backup (JSON)**, then choose **Save to Files** (for example iCloud Drive). To restore, or to move to a new phone, install the app and use **Settings → Import backup…**. Importing **replaces** everything on the phone.
 - iOS may delete data for websites you haven't visited in a while, but that rule doesn't apply to apps added to the Home Screen.
 
-## 4. Updates
+## 5. Updates
 
 When you deploy a new version, the app downloads it in the background the next time it's opened with an internet connection, and uses it from the launch after that. Your data is kept.
 
@@ -95,7 +124,7 @@ When you deploy a new version, the app downloads it in the background the next t
 ```bash
 npm install
 npm run dev       # http://localhost:5173
-npm test          # unit tests: timer, invoice math, invoicing flow, backup
+npm test          # unit tests: timer, invoice math, invoicing flow, shop mode, backup
 npm run build     # type-check and build to dist/
 npm run preview   # serve the built app (service worker included)
 ```
@@ -112,7 +141,9 @@ The stack is React, Vite, TypeScript, Tailwind CSS v4, `vite-plugin-pwa` (Workbo
 | `src/lib/pdf.ts` | Invoice PDF |
 | `src/lib/share.ts` | iOS share sheet, falling back to a download |
 | `src/lib/backup.ts` | JSON export, checking and import |
-| `src/screens/*` | Timer/dashboard, time log, invoices, clients, settings |
+| `src/lib/team.ts` | Per-job and per-person reports, timesheet CSV |
+| `src/lib/pin.ts` | PIN and recovery-code hashing (salted SHA-256) |
+| `src/screens/*` | Timer/dashboard, time log, invoices, clients, team, shop clock-in, settings |
 
 **How the numbers work**
 

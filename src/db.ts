@@ -29,6 +29,20 @@ export interface Entry {
   note: string;
   /** Set once the entry is on an invoice, so it is never billed twice */
   invoiceId: number | null;
+  /** Who did the work: an employee's id, or null/missing for you (the owner) */
+  employeeId?: number | null;
+}
+
+export interface Employee {
+  id?: number;
+  name: string;
+  /** SHA-256 of salt + PIN; the PIN itself is never stored */
+  pinHash: string;
+  pinSalt: string;
+  /** What you pay them per hour, for labor cost on jobs; null = not set */
+  payRate: number | null;
+  active: boolean;
+  createdAt: number;
 }
 
 export type InvoiceStatus = 'draft' | 'sent' | 'paid';
@@ -84,10 +98,21 @@ export interface Settings {
   nextInvoiceSeq: number;
   grouping: Grouping;
   invoiceNotes: string;
+  /** Shared shop device: opens to the employee clock-in screen; the rest needs the manager PIN */
+  shopMode: boolean;
+  managerPinHash: string | null;
+  managerPinSalt: string;
+  /** Lets you reset a forgotten manager PIN */
+  recoveryHash: string | null;
+  recoverySalt: string;
+  autoLockMinutes: number;
+  employeeOnInvoice: boolean;
 }
 
 export interface RunningTimer {
-  id: 'current';
+  /** 'current' for your own timer, 'emp-<id>' for an employee's (see timerKey) */
+  id: string;
+  employeeId?: number | null;
   projectId: number | null;
   note: string;
   /** Epoch ms. Elapsed time is always now - startedAt, so locking or closing the app can't lose time. */
@@ -110,8 +135,18 @@ export const DEFAULT_SETTINGS: Settings = {
   invoicePrefix: 'INV-',
   nextInvoiceSeq: 1,
   grouping: 'entry',
-  invoiceNotes: 'Thank you for your business.'
+  invoiceNotes: 'Thank you for your business.',
+  shopMode: false,
+  managerPinHash: null,
+  managerPinSalt: '',
+  recoveryHash: null,
+  recoverySalt: '',
+  autoLockMinutes: 2,
+  employeeOnInvoice: true
 };
+
+/** Each person has their own running timer, so several employees can be clocked in at once. */
+export const timerKey = (employeeId: number | null | undefined) => (employeeId == null ? 'current' : `emp-${employeeId}`);
 
 export class HourlyDB extends Dexie {
   clients!: EntityTable<Client, 'id'>;
@@ -120,6 +155,7 @@ export class HourlyDB extends Dexie {
   invoices!: EntityTable<Invoice, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
   timer!: EntityTable<RunningTimer, 'id'>;
+  employees!: EntityTable<Employee, 'id'>;
 
   constructor() {
     super('hourly');
@@ -130,6 +166,11 @@ export class HourlyDB extends Dexie {
       invoices: '++id, seq, clientId, status',
       settings: 'id',
       timer: 'id'
+    });
+    // v2: employees, and who worked each entry. Existing entries stay yours (no employeeId).
+    this.version(2).stores({
+      entries: '++id, projectId, start, invoiceId, employeeId',
+      employees: '++id, name'
     });
   }
 }

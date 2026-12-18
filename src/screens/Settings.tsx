@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Field, Heading, Segmented, useToast } from '../components/ui';
-import { db, DEFAULT_SETTINGS, type Settings as S } from '../db';
+import { db, DEFAULT_SETTINGS, getSettings, type Settings as S } from '../db';
+import { ShopSettings } from '../components/ShopSettings';
 import { useSettings } from '../hooks';
 import { exportBackup, restoreBackup, validateBackup } from '../lib/backup';
 import { shareFile } from '../lib/share';
@@ -19,8 +20,8 @@ export function Settings() {
 
   useEffect(() => { if (!dirty) setF(saved); }, [saved, dirty]);
   useEffect(() => {
-    Promise.all([db.clients.count(), db.projects.count(), db.entries.count(), db.invoices.count()])
-      .then(([c, p, e, i]) => setCounts(`${c} clients, ${p} projects, ${e} time entries, ${i} invoices`));
+    Promise.all([db.clients.count(), db.projects.count(), db.entries.count(), db.invoices.count(), db.employees.count()])
+      .then(([c, p, e, i, m]) => setCounts(`${c} clients, ${p} projects, ${e} time entries, ${i} invoices${m ? `, ${m} employees` : ''}`));
   }, [saved]);
 
   const upd = <K extends keyof S>(k: K, v: S[K]) => { setF(x => ({ ...x, [k]: v })); setDirty(true); };
@@ -28,8 +29,12 @@ export function Settings() {
     ({ value: f[k], onChange: (e: { target: { value: string } }) => upd(k, e.target.value) });
 
   async function save() {
+    // Shop-mode fields save on their own; keep their latest values rather than this form's copy.
+    const { shopMode, managerPinHash, managerPinSalt, recoveryHash, recoverySalt, autoLockMinutes, employeeOnInvoice, ...form } = f;
+    void shopMode; void managerPinHash; void managerPinSalt; void recoveryHash; void recoverySalt; void autoLockMinutes; void employeeOnInvoice;
     await db.settings.put({
-      ...f,
+      ...(await getSettings()),
+      ...form,
       taxRate: Math.max(0, Number(f.taxRate) || 0),
       paymentTermsDays: Math.max(0, Math.floor(Number(f.paymentTermsDays) || 0)),
       nextInvoiceSeq: Math.max(1, Math.floor(Number(f.nextInvoiceSeq) || 1))
@@ -127,6 +132,8 @@ export function Settings() {
         <Button variant="primary" className="w-full text-lg" disabled={!dirty} onClick={save}>{dirty ? 'Save settings' : 'Settings saved'}</Button>
       </div>
 
+      <ShopSettings />
+
       <Heading>Backup</Heading>
       <p className="text-neutral-600 dark:text-neutral-400">Everything lives only on this phone: {counts || '…'}. Export a backup now and then and keep it in Files or iCloud Drive.</p>
       <Button variant="accent" className="text-lg" onClick={exportAll}>Export backup (JSON)</Button>
@@ -136,9 +143,9 @@ export function Settings() {
       </label>
       <p className="text-sm text-neutral-500">Importing replaces all data on this phone with the backup’s.</p>
       <Button variant="danger" className="mt-6" onClick={async () => {
-        if (!confirm('Erase all clients, projects, time and invoices from this phone? Export a backup first if you might need them.')) return;
-        await db.transaction('rw', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer], () =>
-          Promise.all([db.clients.clear(), db.projects.clear(), db.entries.clear(), db.invoices.clear(), db.settings.put(DEFAULT_SETTINGS), db.timer.clear()]));
+        if (!confirm('Erase all clients, projects, time, invoices and employees from this device? Export a backup first if you might need them.')) return;
+        await db.transaction('rw', [db.clients, db.projects, db.entries, db.invoices, db.settings, db.timer, db.employees], () =>
+          Promise.all([db.clients.clear(), db.projects.clear(), db.entries.clear(), db.invoices.clear(), db.settings.put(DEFAULT_SETTINGS), db.timer.clear(), db.employees.clear()]));
         setDirty(false);
         toast('All data erased');
       }}>Erase all data</Button>
