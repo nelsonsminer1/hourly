@@ -1,0 +1,72 @@
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Elapsed ms for a timer started at `startedAt`. Never negative (guards against clock changes). */
+export function elapsedMs(startedAt: number, now: number = Date.now()): number {
+  return Math.max(0, now - startedAt);
+}
+
+/** 3725000 -> "1:02:05" */
+export function formatClock(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+/** Whole minutes in an entry, rounded to the nearest minute */
+export function entryMinutes(e: { start: number; end: number }): number {
+  return Math.max(0, Math.round((e.end - e.start) / 60000));
+}
+
+/** 150 -> "2:30" */
+export function formatHM(minutes: number): string {
+  const m = Math.round(minutes);
+  return `${Math.floor(m / 60)}:${pad(m % 60)}`;
+}
+
+/** Local calendar date for an epoch ms, as YYYY-MM-DD */
+export function localDate(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Local HH:MM for an epoch ms */
+export function localTime(ms: number): string {
+  const d = new Date(ms);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** "2026-12-18" + "09:30" -> epoch ms in local time */
+export function fromLocal(date: string, time = '00:00'): number {
+  const [y, mo, d] = date.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  return new Date(y, mo - 1, d, h || 0, mi || 0).getTime();
+}
+
+export function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return localDate(new Date(y, m - 1, d + days).getTime());
+}
+
+export function today(now: number = Date.now()): string {
+  return localDate(now);
+}
+
+/** Monday 00:00 local of the week containing `now` */
+export function startOfWeek(now: number = Date.now()): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+export function startOfMonth(now: number = Date.now()): number {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+}
+
+export function prettyDate(date: string): string {
+  return new Date(fromLocal(date)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+export function dayHeading(date: string): string {
+  return new Date(fromLocal(date)).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+}

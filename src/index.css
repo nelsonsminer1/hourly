@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --color-accent: #e4002b;
+  --color-accent-ink: #c8001f;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+
+@utility pt-safe { padding-top: env(safe-area-inset-top); }
+@utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+@utility px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+:root { color-scheme: light dark; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: #fff;
+  color: #000;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+@media (prefers-color-scheme: dark) {
+  body { background: #0e0e0e; color: #f2f2f2; }
+}
+
+@layer components {
+  .input {
+    @apply block w-full min-h-12 rounded-none border-2 border-black bg-white px-3 py-2 text-base text-black
+      focus:border-accent focus:outline-none dark:border-neutral-300 dark:bg-neutral-900 dark:text-neutral-100;
+  }
+  textarea.input { @apply min-h-24; }
+  .label { @apply mb-1 block text-sm font-semibold; }
+  .num { font-variant-numeric: tabular-nums; }
+  .rule { @apply border-t-[3px] border-black dark:border-neutral-200; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff !important; color: #000 !important; }
+  .print-only-paper { box-shadow: none !important; padding: 0 !important; }
+}
