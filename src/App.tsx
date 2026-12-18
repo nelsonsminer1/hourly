@@ -24,20 +24,13 @@ const ICONS: Record<Tab, ReactNode> = {
 export default function App() {
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('hourly.tab') as Tab) || 'home');
   useEffect(() => { localStorage.setItem('hourly.tab', tab); window.scrollTo(0, 0); }, [tab]);
-  const timer = useLiveQuery(() => db.timer.get('current'), []);
-  const now = useNow(!!timer && tab !== 'home');
 
   return (
     <div className="mx-auto flex min-h-full max-w-2xl flex-col">
       <header className="no-print sticky top-0 z-20 border-t-[6px] border-accent bg-white/95 pt-safe backdrop-blur dark:bg-[#0e0e0e]/95">
         <div className="flex min-h-14 items-center justify-between gap-3 border-b-[3px] border-black px-safe dark:border-neutral-200">
           <h1 className="text-2xl font-black tracking-tight">{TITLES[tab]}</h1>
-          {timer && tab !== 'home' && (
-            <button type="button" onClick={() => setTab('home')} className="num flex min-h-11 items-center gap-2 bg-accent px-3 font-bold text-white" aria-label="Timer running, go to timer">
-              <span className="size-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" />
-              {formatClock(elapsedMs(timer.startedAt, now))}
-            </button>
-          )}
+          {tab !== 'home' && <RunningClock onClick={() => setTab('home')} />}
         </div>
       </header>
 
@@ -66,5 +59,18 @@ export default function App() {
         </div>
       </nav>
     </div>
+  );
+}
+
+/** Header clock while the timer runs. Ticks on its own so the rest of the app doesn't redraw every second. */
+function RunningClock({ onClick }: { onClick: () => void }) {
+  const timer = useLiveQuery(() => db.timer.get('current'), []);
+  const now = useNow(!!timer);
+  if (!timer) return null;
+  return (
+    <button type="button" onClick={onClick} className="num flex min-h-11 items-center gap-2 bg-accent px-3 font-bold text-white" aria-label="Timer running, go to timer">
+      <span className="size-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" />
+      {formatClock(elapsedMs(timer.startedAt, now))}
+    </button>
   );
 }

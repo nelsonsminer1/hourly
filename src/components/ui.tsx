@@ -44,13 +44,18 @@ export function Empty({ children }: { children: ReactNode }) {
 /** Bottom sheet. Closes on backdrop tap or Escape. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Keep the latest onClose without re-running the effect below: parents often pass a new
+  // function on every render (e.g. once a second while the timer runs).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  // Runs only when the sheet opens, so the cursor is never pulled back to the first field.
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     addEventListener('keydown', k);
     ref.current?.querySelector<HTMLElement>('input,select,textarea')?.focus({ preventScroll: true });
     return () => removeEventListener('keydown', k);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
