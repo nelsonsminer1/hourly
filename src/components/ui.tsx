@@ -113,7 +113,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={show}>
       {children}
       {msg && (
-        <div role="status" className="no-print fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center justify-between gap-3 bg-black px-4 py-2 text-white dark:bg-neutral-100 dark:text-black">
+        <div role="status" className="no-print fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[35] mx-auto flex max-w-md items-center justify-between gap-3 bg-black px-4 py-2 text-white dark:bg-neutral-100 dark:text-black">
           <span className="py-2">{msg.text}</span>
           {msg.undo && (
             <button type="button" className="min-h-11 px-3 font-bold text-red-300 dark:text-accent" onClick={() => { msg.undo!(); setMsg(null); }}>

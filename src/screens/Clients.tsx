@@ -96,6 +96,8 @@ function ClientSheet({ client, onClose, onCreated }: { client: Client | 'new' | 
   );
 }
 
+const DEFAULT_PROJECT = 'General';
+
 function ProjectSheet({ state, clients, onClose }: { state: { p: Project | null; clientId: number } | null; clients: Client[]; onClose: () => void }) {
   const toast = useToast();
   const [name, setName] = useState('');
@@ -114,10 +116,11 @@ function ProjectSheet({ state, clients, onClose }: { state: { p: Project | null;
   const client = clients.find(c => c.id === clientId);
 
   async function save() {
-    if (!name.trim()) return setErr('Give the project a name.');
+    // New projects may be left unnamed; they become "General" so the client can be timed right away.
+    if (!name.trim() && state?.p) return setErr('Give the project a name.');
     const r = rate.trim() === '' ? null : Number(rate);
     if (r != null && !(r >= 0)) return setErr('The rate must be a number, or leave it blank.');
-    const rec = { name: name.trim(), rate: r, clientId, archived };
+    const rec = { name: name.trim() || DEFAULT_PROJECT, rate: r, clientId, archived };
     if (state?.p) await db.projects.update(state.p.id!, rec);
     else {
       const id = await db.projects.add({ ...rec, createdAt: Date.now() });
@@ -146,7 +149,9 @@ function ProjectSheet({ state, clients, onClose }: { state: { p: Project | null;
   return (
     <Sheet open={!!state} onClose={onClose} title={state?.p ? 'Edit project' : 'New project'}>
       <div className="grid gap-4">
-        <Field label="Project name"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Website redesign" /></Field>
+        <Field label={state?.p ? 'Project name' : 'Project name (optional)'} hint={state?.p ? undefined : `Leave blank to call it “${DEFAULT_PROJECT}”.`}>
+          <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder={state?.p ? 'e.g. Website redesign' : DEFAULT_PROJECT} />
+        </Field>
         <Field label="Client">
           <select className="input" value={clientId} onChange={e => setClientId(Number(e.target.value))}>
             {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
