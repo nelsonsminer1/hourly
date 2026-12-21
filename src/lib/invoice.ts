@@ -55,12 +55,14 @@ export function buildLines(entries: Entry[], projects: Map<number, Project>, cli
     });
   }
   // One line per project (and per rate, in case a project's rate changed)
-  const groups = new Map<string, { project?: Project; rate: number; minutes: number; ids: number[]; first: number; last: number }>();
+  const groups = new Map<string, { project?: Project; rate: number; minutes: number; ids: number[]; first: number; last: number; notes: string[] }>();
   for (const e of entries) {
     const p = projects.get(e.projectId);
     const rate = effectiveRate(p, client);
     const key = `${e.projectId}|${rate}`;
-    const g = groups.get(key) ?? { project: p, rate, minutes: 0, ids: [], first: e.start, last: e.start };
+    const g = groups.get(key) ?? { project: p, rate, minutes: 0, ids: [], first: e.start, last: e.start, notes: [] };
+    const note = e.note?.trim();
+    if (note && !g.notes.includes(note)) g.notes.push(note); // each different note once, in date order
     g.minutes += entryMinutes(e);
     g.ids.push(e.id!);
     g.first = Math.min(g.first, e.start);
@@ -71,7 +73,7 @@ export function buildLines(entries: Entry[], projects: Map<number, Project>, cli
     const hours = hoursFromMinutes(g.minutes);
     const a = prettyDate(localDate(g.first)), b = prettyDate(localDate(g.last));
     return {
-      description: `${g.project?.name ?? 'Professional services'} (${a === b ? a : `${a} – ${b}`})`,
+      description: `${g.project?.name ?? 'Professional services'} (${a === b ? a : `${a} – ${b}`})${g.notes.length ? `: ${g.notes.join('; ')}` : ''}`,
       hours, rate: g.rate, amountCents: amountCents(hours, g.rate), entryIds: g.ids
     };
   });

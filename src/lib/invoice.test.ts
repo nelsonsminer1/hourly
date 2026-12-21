@@ -93,6 +93,18 @@ describe('building an invoice', () => {
     expect(totals(lines, 0)).toMatchObject({ subtotalCents: 24555, taxCents: 0, totalCents: 24555 });
   });
 
+  it('per-project lines list each entry’s note once', () => {
+    const withNotes = [
+      { id: 1, projectId: 10, start: new Date(2026, 11, 14, 9).getTime(), end: new Date(2026, 11, 14, 10).getTime(), note: 'Cabinets', invoiceId: null },
+      { id: 2, projectId: 10, start: new Date(2026, 11, 15, 9).getTime(), end: new Date(2026, 11, 15, 10).getTime(), note: ' Trim ', invoiceId: null },
+      { id: 3, projectId: 10, start: new Date(2026, 11, 16, 9).getTime(), end: new Date(2026, 11, 16, 10).getTime(), note: 'Cabinets', invoiceId: null },
+      { id: 4, projectId: 10, start: new Date(2026, 11, 17, 9).getTime(), end: new Date(2026, 11, 17, 10).getTime(), note: '', invoiceId: null }
+    ];
+    const [line] = buildLines(withNotes, projects, client, 'project');
+    expect(line.description).toMatch(/^Website \(.+\): Cabinets; Trim$/);
+    expect(buildLines(withNotes.slice(3), projects, client, 'project')[0].description).not.toMatch(/:/);
+  });
+
   it('every line amount equals its shown hours × shown rate', () => {
     for (const g of ['entry', 'project'] as const)
       for (const l of buildLines(entries, projects, client, g)) expect(l.amountCents).toBe(Math.round(l.hours * l.rate * 100));
